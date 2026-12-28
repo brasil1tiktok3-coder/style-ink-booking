@@ -46,8 +46,22 @@
     showDashboard();await refresh();await loadHistory();if(state.refreshTimer)clearInterval(state.refreshTimer);state.refreshTimer=setInterval(()=>{loadRequests();loadSlots();loadHistory();},25000);
   }
   async function logout(){if(state.refreshTimer)clearInterval(state.refreshTimer);await state.supabase.auth.signOut();state.user=null;state.profile=null;showLogin('Sesión cerrada.');}
+  function renderDateShortcuts(){
+    const heading=$('agenda-date-heading'),root=$('agenda-date-days');
+    if(heading)heading.textContent=niceDate(dateISO(state.date));
+    if(!root)return;
+    root.replaceChildren();
+    for(let i=0;i<7;i++){
+      const d=new Date(state.date);d.setDate(d.getDate()+i);
+      const value=dateISO(d),button=el('button','agenda-date-strip__day');
+      button.type='button';button.setAttribute('aria-pressed',String(value===dateISO(state.date)));
+      button.append(el('span','',d.toLocaleDateString('es-ES',{weekday:'short'}).replace('.','')),el('strong','',String(d.getDate())));
+      button.addEventListener('click',()=>{state.date=new Date(value+'T12:00:00');refresh();});
+      root.append(button);
+    }
+  }
   function shiftDay(n){state.date.setDate(state.date.getDate()+n);refresh();}
-  async function refresh(){ $('selected-date').value=dateISO(state.date);$('welcome-title').textContent=niceDate(dateISO(state.date));await Promise.all([loadSlots(),loadRequests(),loadHistory()]); }
+  async function refresh(){ $('selected-date').value=dateISO(state.date);renderDateShortcuts();$('welcome-title').textContent=niceDate(dateISO(state.date));await Promise.all([loadSlots(),loadRequests(),loadHistory()]); }
   async function loadSlots(){
     if(!state.user)return;const d=dateISO(state.date);$('slots-date-label').textContent=niceDate(d);$('agenda-title').textContent='Agenda del día';
     const {data,error}=await state.supabase.from('availability_slots').select('*').eq('slot_date',d).order('starts_at');
