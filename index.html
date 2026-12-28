@@ -917,8 +917,16 @@ window.STYLEINK_SUPABASE = {
       submit.disabled = true;
       submit.innerHTML = 'Enviando…';
       try {
-        const { error } = await db.from('booking_requests').insert(payload);
+        const { data: requestId, error } = await db.rpc('create_booking_request', {
+          p_slot_id: payload.slot_id,
+          p_client_name: payload.client_name,
+          p_client_phone: payload.client_phone,
+          p_service_name: payload.service_name,
+          p_notes: payload.notes,
+          p_privacy_accepted: payload.privacy_accepted
+        });
         if (error) throw error;
+        if (!requestId) throw new Error('No se pudo registrar la solicitud.');
         if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open');
         form.reset();
         selectedSlot = null;
