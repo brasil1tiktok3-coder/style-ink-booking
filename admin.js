@@ -42,7 +42,7 @@
     const {data:profile,error:profileError}=await state.supabase.from('staff_members').select('display_name,role,is_active').eq('user_id',user.id).maybeSingle();
     if(profileError)throw profileError;
     if(!profile||!profile.is_active||!['owner','admin','staff'].includes(profile.role)){await state.supabase.auth.signOut();showLogin('Esta cuenta no tiene acceso activo a la agenda.');return;}
-    state.user=user;state.profile=profile; $('welcome-title').textContent=`Hola, ${profile.display_name||'equipo'}`; $('welcome-subtitle').textContent=`Sesión activa · ${profile.role==='owner'?'Propietario':profile.role==='admin'?'Administrador':'Personal'}`;
+    state.user=user;state.profile=profile;const canManageRequests=['owner','admin'].includes(profile.role);$('requests-panel').hidden=!canManageRequests;$('history-panel').hidden=!canManageRequests;$('stat-requests').closest('.stat').hidden=!canManageRequests; $('welcome-title').textContent=`Hola, ${profile.display_name||'equipo'}`; $('welcome-subtitle').textContent=`Sesión activa · ${profile.role==='owner'?'Propietario':profile.role==='admin'?'Administrador':'Personal'}`;
     showDashboard();await refresh();await loadHistory();if(state.refreshTimer)clearInterval(state.refreshTimer);state.refreshTimer=setInterval(()=>{loadRequests();loadSlots();loadHistory();},25000);
   }
   async function logout(){if(state.refreshTimer)clearInterval(state.refreshTimer);await state.supabase.auth.signOut();state.user=null;state.profile=null;showLogin('Sesión cerrada.');}
@@ -75,11 +75,11 @@
     });
   }
   async function loadRequests(){
-    if(!state.user)return;const {data,error}=await state.supabase.from('booking_requests').select('*').eq('status','pending').order('created_at',{ascending:true});
+    if(!state.user||!['owner','admin'].includes(state.profile?.role))return;const {data,error}=await state.supabase.from('booking_requests').select('*').eq('status','pending').order('created_at',{ascending:true});
     if(error){notify('No se pudieron cargar las solicitudes: '+error.message);return;}state.requests=data||[];$('stat-requests').textContent=state.requests.length;renderRequests();
   }
   async function loadHistory(){
-    if(!state.user)return;
+    if(!state.user||!['owner','admin'].includes(state.profile?.role))return;
     const root=$('history-list');
     const {data,error}=await state.supabase.from('booking_requests').select('id,slot_date,starts_at,ends_at,client_name,client_phone,service_name,status,created_at,processed_at').in('status',['approved','rejected']).order('processed_at',{ascending:false}).limit(50);
     if(error){root.textContent='No se pudo cargar el historial: '+error.message;return;}
