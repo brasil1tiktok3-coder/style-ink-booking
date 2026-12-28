@@ -62,8 +62,16 @@
       const tm=el('div','slot__time');tm.append(el('strong','',`${time(s.starts_at)} — ${time(s.ends_at)}`),el('small','',s.staff_name||'Equipo'));
       const main=el('div','slot__main');main.append(el('strong','',s.client_name|| (s.status==='available'?'Hueco disponible':s.status==='blocked'?'No disponible':'Solicitud pendiente')),el('small','',[s.service_name,s.client_phone,s.notes].filter(Boolean).join(' · ')||'Sin detalles adicionales'));
       const meta=el('div','slot__meta');const status=el('span','status '+(s.status==='available'?'status--available':s.status==='blocked'?'status--blocked':'status--booked'),({available:'Libre',pending:'Pendiente',booked:'Reservada',blocked:'No disponible'})[s.status]||s.status);meta.append(status);
-      const menu=el('div','slot__menu');const select=el('select');[['available','Libre'],['booked','Reservada'],['blocked','No disponible']].forEach(([v,l])=>{const o=el('option','',l);o.value=v;o.selected=s.status===v;select.append(o);});select.addEventListener('change',()=>changeSlot(s.id,{status:select.value}));menu.append(select);
-      const del=el('button','icon-btn','×');del.type='button';del.title='Eliminar registro';del.addEventListener('click',()=>deleteSlot(s.id));menu.append(del);meta.append(menu);row.append(tm,main,meta);root.append(row);
+      const menu=el('div','slot__menu');
+      if(s.status==='pending'){
+        const pendingHint=el('small','','Gestionar desde Solicitudes');
+        pendingHint.title='Confirma o rechaza esta solicitud en el panel superior.';
+        menu.append(pendingHint);
+      }else{
+        const select=el('select');[['available','Libre'],['booked','Reservada'],['blocked','No disponible']].forEach(([v,l])=>{const o=el('option','',l);o.value=v;o.selected=s.status===v;select.append(o);});select.addEventListener('change',()=>changeSlot(s.id,{status:select.value}));menu.append(select);
+        const del=el('button','icon-btn','×');del.type='button';del.title='Eliminar registro';del.addEventListener('click',()=>deleteSlot(s.id));menu.append(del);
+      }
+      meta.append(menu);row.append(tm,main,meta);root.append(row);
     });
   }
   async function loadRequests(){
@@ -82,7 +90,8 @@
   function closeModal(){$('booking-modal').classList.remove('is-open');$('booking-modal').setAttribute('aria-hidden','true');}
   function updateEndHint(){const [h,m]=($('slot-start')?.value||'10:00').split(':').map(Number);const end=h*60+m+state.duration;$('end-hint').textContent=`El registro terminará a las ${String(Math.floor(end/60)%24).padStart(2,'0')}:${String(end%60).padStart(2,'0')}.`;}
   async function saveSlot(e){e.preventDefault();const start=$('slot-start').value;const [h,m]=start.split(':').map(Number);const end=h*60+m+state.duration;const endTime=`${String(Math.floor(end/60)%24).padStart(2,'0')}:${String(end%60).padStart(2,'0')}:00`;if(end>=1440){notify('La cita debe terminar antes de medianoche.');return;}
-    const row={slot_date:dateISO(state.date),starts_at:start+':00',ends_at:endTime,status:state.kind,staff_name:$('slot-staff').value.trim(),created_by:state.user.id};
+    const selectedDate=dateISO(state.date);const startAt=new Date(selectedDate+'T'+start+':00');if(Number.isNaN(startAt.getTime())||startAt<=new Date()){notify('No puedes crear un horario que ya ha pasado. Elige otra hora o fecha.');return;}
+    const row={slot_date:selectedDate,starts_at:start+':00',ends_at:endTime,status:state.kind,staff_name:$('slot-staff').value.trim(),created_by:state.user.id};
     if(state.kind==='booked'){row.client_name=$('client-name').value.trim();row.client_phone=$('client-phone').value.trim()||null;row.service_name=$('slot-service').value;row.notes=$('slot-notes').value.trim()||null;if(!row.client_name){notify('Introduce el nombre del cliente.');return;}}
     const {error}=await state.supabase.from('availability_slots').insert(row);if(error){notify(error.message.includes('exclusion')?'Ese horario se solapa con otro registro.':`No se pudo guardar: ${error.message}`);return;}closeModal();notify('Guardado en la agenda.');await loadSlots();
   }
