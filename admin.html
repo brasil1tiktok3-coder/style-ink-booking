@@ -42,7 +42,68 @@
     @media(max-width:900px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-width:620px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.requests-panel .panel__head{align-items:flex-start;flex-direction:column}.request-card{grid-template-columns:1fr}.request-card__actions{width:100%}.request-card__actions button{flex:1}}
 
-  </style>
+  
+/* Mobile refinement pass — admin workspace */
+@media(max-width:760px){
+  html,body{width:100%;overflow-x:hidden}
+  .topbar{gap:12px;align-items:flex-start}
+  .topbar__right{flex-wrap:wrap;justify-content:flex-end}
+  .connection{max-width:100%;white-space:normal;line-height:1.4}
+  .hero{gap:18px}
+  .hero h1{font-size:clamp(39px,10vw,52px);overflow-wrap:anywhere}
+  .hero p{font-size:12px}
+  .date-tools{display:grid;grid-template-columns:44px minmax(0,1fr) 44px 72px;gap:6px}
+  .date-tools button,.date-tools input{min-height:44px}
+  .date-tools input{font-size:16px}
+  .welcome__right{flex-wrap:wrap}
+  .welcome__right .btn{min-height:44px}
+  .panel{min-width:0}
+  .panel__head{gap:12px}
+  .panel__head>div{min-width:0}
+  .panel__head .btn{min-height:42px}
+  .slot{min-width:0}
+  .slot__main small{white-space:normal;overflow-wrap:anywhere}
+  .request-card{min-width:0}
+  .request-card__meta{overflow-wrap:anywhere}
+  .request-card__actions button{min-height:42px}
+  .modal-backdrop{padding:8px}
+  .modal{width:100%;max-height:calc(100dvh - 16px);max-height:calc(100vh - 16px);overscroll-behavior:contain}
+  .field input,.field select,.field textarea{font-size:16px;min-height:46px}
+  .duration-row button{min-height:40px;padding-inline:12px}
+  .modal__close{min-width:42px;min-height:42px}
+  .toast{left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-width:none}
+}
+@media(max-width:390px){
+  .topbar{padding-inline:14px}
+  .brand strong{font-size:20px}
+  .brand small{font-size:7px;letter-spacing:.16em}
+  .topbar__right{gap:6px}
+  .back-link{font-size:8px}
+  .wrap{padding-inline:12px}
+  .date-tools{grid-template-columns:40px minmax(0,1fr) 40px 62px;gap:5px}
+  .date-tools button,.date-tools input{padding-inline:5px;font-size:10px}
+  .stats{gap:6px}
+  .stat{padding:12px 9px}
+  .stat span{font-size:7px;letter-spacing:.08em}
+  .stat strong{font-size:26px}
+  .welcome__right{display:grid;grid-template-columns:1fr 1fr;width:100%}
+  .welcome__right .btn{padding-inline:8px;font-size:8px}
+  .panel__head{padding:15px 13px}
+  .panel__body{padding:10px}
+  .slot{grid-template-columns:1fr;gap:8px}
+  .slot__time,.slot__main,.slot__meta,.slot__menu{grid-column:1}
+  .slot__meta{justify-content:space-between}
+  .slot__menu{justify-content:stretch}
+  .slot__menu select{max-width:none;min-height:38px}
+  .request-card{padding:13px}
+  .request-card__actions{flex-direction:column}
+  .request-card__actions button{width:100%;min-height:42px}
+  .kind-switch{grid-template-columns:1fr;gap:5px}
+  .kind-switch button{min-height:40px}
+  .modal__foot{gap:9px}
+}
+
+</style>
 </head>
 <body>
   <div class="topline"></div>
