@@ -333,6 +333,23 @@ img.is-unavailable{display:none!important}
 .availability-panel__top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:20px}
 .availability-panel__label{font-size:9px;letter-spacing:.18em;font-weight:700;color:#9a8066}
 .availability-panel__date{border:1px solid rgba(108,77,59,.2);background:transparent;padding:10px 12px;color:#4a3c35;font:500 12px var(--sans);max-width:175px}
+.availability-date-tools{display:grid;gap:12px;margin:-4px 0 20px}
+.availability-date-nav{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:9px}
+.availability-date-nav__step{width:44px;height:44px;border:1px solid rgba(108,77,59,.2);background:#fffdfa;color:var(--wine);font-size:22px;cursor:pointer;transition:background .2s,border-color .2s}
+.availability-date-nav__step:hover{background:#f1e9df;border-color:var(--gold)}
+.availability-date-nav__step:disabled{opacity:.35;cursor:not-allowed}
+.availability-date-nav__current{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0;color:var(--ink)}
+.availability-date-nav__current strong{font-family:var(--serif);font-size:20px;font-weight:500;line-height:1.2;text-transform:capitalize;text-align:center}
+.availability-date-nav__current span{font-size:9px;letter-spacing:.13em;color:#95816e;text-transform:uppercase}
+.availability-date-quick{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.availability-date-quick__day{min-width:0;min-height:62px;padding:8px 3px;border:1px solid rgba(108,77,59,.13);background:#fffdfa;color:#51453e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;transition:background .2s,border-color .2s,color .2s}
+.availability-date-quick__day span{font-size:9px;color:#928173;text-transform:uppercase;letter-spacing:.06em}
+.availability-date-quick__day strong{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums}
+.availability-date-quick__day[aria-pressed="true"]{background:var(--wine);border-color:var(--wine);color:#fffaf4}
+.availability-date-quick__day[aria-pressed="true"] span{color:#e8d6ca}
+.availability-date-quick__day:focus-visible,.availability-date-nav__step:focus-visible{outline:2px solid var(--wine);outline-offset:3px}
+@media(max-width:560px){.availability-panel__top{align-items:stretch;flex-direction:column}.availability-panel__date{max-width:none;width:100%;min-height:46px;font-size:16px}.availability-date-quick{display:flex;overflow-x:auto;gap:7px;padding:2px 2px 8px;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch}.availability-date-quick__day{flex:0 0 48px;min-height:60px;scroll-snap-align:start}.availability-date-nav__current strong{font-size:19px}}
+
 .availability-panel__results{display:grid;gap:9px;min-height:110px}
 .availability-slot{display:grid;grid-template-columns: minmax(110px,.65fr) minmax(0,1fr) auto;align-items:center;gap:12px;padding:14px 15px;border:1px solid rgba(89,65,50,.12);background:#fffdfa}
 .availability-slot__time{font-size:13px;font-weight:600;letter-spacing:.015em;color:#3e342e;font-variant-numeric:tabular-nums}
@@ -598,7 +615,11 @@ img.is-unavailable{display:none!important}
           <p class="availability__footnote">Las horas reservadas aparecen como ocupadas, sin mostrar nombres ni datos de otras personas. Puedes solicitar una franja libre; el equipo revisará tu solicitud y confirmará la cita.</p>
         </div>
         <div class="availability-panel">
-          <div class="availability-panel__top"><span class="availability-panel__label">HORARIOS DEL SALÓN</span><input class="availability-panel__date" type="date" id="public-availability-date" aria-label="Seleccionar día"></div>
+          <div class="availability-panel__top"><span class="availability-panel__label">HORARIOS DEL SALÓN</span><input class="availability-panel__date" type="date" id="public-availability-date" aria-label="Elegir otra fecha"></div>
+          <div class="availability-date-tools" aria-label="Navegación de fechas">
+            <div class="availability-date-nav"><button class="availability-date-nav__step" id="availability-prev-day" type="button" aria-label="Día anterior">‹</button><div class="availability-date-nav__current" aria-live="polite"><strong id="availability-date-heading"></strong><span>Fecha seleccionada</span></div><button class="availability-date-nav__step" id="availability-next-day" type="button" aria-label="Día siguiente">›</button></div>
+            <div class="availability-date-quick" id="availability-date-quick" aria-label="Próximos días"></div>
+          </div>
           <div class="availability-panel__results" id="public-availability-results" aria-live="polite"><div class="availability-loading">Consulta de disponibilidad…</div></div>
           <div class="booking-request-status" id="booking-request-status" role="status" aria-live="polite" hidden></div>
           <div class="availability-legend" aria-label="Leyenda de estados"><span><i class="is-free"></i> Libre</span><span><i class="is-booked"></i> Reservado</span><span><i class="is-closed"></i> No disponible</span></div>
@@ -873,6 +894,38 @@ window.STYLEINK_SUPABASE = {
   const dateInputMin = fmtLocal(new Date());
   dateInput.min = dateInputMin;
   dateInput.value = dateInputMin;
+  const quickDates = document.getElementById('availability-date-quick');
+  const dateHeading = document.getElementById('availability-date-heading');
+  const prevDay = document.getElementById('availability-prev-day');
+  const nextDay = document.getElementById('availability-next-day');
+  const parseLocalDate = value => {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(year, month - 1, day, 12, 0, 0);
+  };
+  const shiftDate = (value, amount) => {
+    const date = parseLocalDate(value);
+    date.setDate(date.getDate() + amount);
+    return fmtLocal(date);
+  };
+  const renderDateControls = () => {
+    const selected = parseLocalDate(dateInput.value);
+    if (dateHeading) dateHeading.textContent = selected.toLocaleDateString('es-ES', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
+    if (prevDay) prevDay.disabled = dateInput.value <= dateInputMin;
+    if (quickDates) {
+      quickDates.innerHTML = Array.from({length:7}, (_, index) => {
+        const value = shiftDate(dateInput.value, index);
+        const date = parseLocalDate(value);
+        const weekday = date.toLocaleDateString('es-ES', {weekday:'short'}).replace('.', '');
+        const active = value === dateInput.value;
+        return `<button class="availability-date-quick__day" type="button" data-date="${value}" aria-pressed="${active}"><span>${weekday}</span><strong>${date.getDate()}</strong></button>`;
+      }).join('');
+      quickDates.querySelectorAll('[data-date]').forEach(button => button.addEventListener('click', () => {
+        dateInput.value = button.dataset.date;
+        renderDateControls();
+        load();
+      }));
+    }
+  };
 
   const cfg = window.STYLEINK_SUPABASE || {};
   const dialog = document.getElementById('public-booking-dialog');
@@ -1018,7 +1071,19 @@ window.STYLEINK_SUPABASE = {
 
   document.getElementById('public-booking-close')?.addEventListener('click', () => { selectedSlot = null; dialog?.close(); });
   dialog?.addEventListener('click', event => { if (event.target === dialog) { selectedSlot = null; dialog.close(); } });
-  dateInput.addEventListener('change', load);
+  dateInput.addEventListener('change', () => { renderDateControls(); load(); });
+  prevDay?.addEventListener('click', () => {
+    if (dateInput.value <= dateInputMin) return;
+    dateInput.value = shiftDate(dateInput.value, -1);
+    renderDateControls();
+    load();
+  });
+  nextDay?.addEventListener('click', () => {
+    dateInput.value = shiftDate(dateInput.value, 1);
+    renderDateControls();
+    load();
+  });
+  renderDateControls();
   load();
   // Refresh availability periodically so a newly requested/confirmed slot stops appearing free.
   window.setInterval(() => { if (!document.hidden) load(); }, 30000);
