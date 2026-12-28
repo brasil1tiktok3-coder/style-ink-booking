@@ -866,13 +866,25 @@ window.STYLEINK_SUPABASE = {
       return;
     }
 
+    // Hide slots that have already started, using the visitor's local time.
+    const now = new Date();
+    const today = fmtLocal(now);
+    const currentTime = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+    const visibleData = data.filter(slot =>
+      slot.slot_date !== today || String(slot.starts_at) > currentTime
+    );
+    if (!visibleData.length) {
+      empty('No quedan horas disponibles para esta fecha. Elige otro día o contacta con el salón.');
+      return;
+    }
+
     const labels = {
       available: ['Libre', 'available'],
       booked: ['Reservado', 'booked'],
       pending: ['Reservado', 'booked'],
       blocked: ['No disponible', 'blocked']
     };
-    results.innerHTML = data.map(slot => {
+    results.innerHTML = visibleData.map(slot => {
       const start = String(slot.starts_at).slice(0,5);
       const end = String(slot.ends_at).slice(0,5);
       const [label, cls] = labels[slot.status] || ['No disponible','blocked'];
@@ -888,7 +900,7 @@ window.STYLEINK_SUPABASE = {
 
     results.querySelectorAll('[data-request-slot]').forEach(button => {
       button.addEventListener('click', () => {
-        const slot = data.find(item => item.id === button.dataset.requestSlot);
+        const slot = visibleData.find(item => item.id === button.dataset.requestSlot);
         if (slot) openRequest(slot);
       });
     });
