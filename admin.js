@@ -2,7 +2,7 @@
   'use strict';
   const cfg = window.STYLEINK_SUPABASE || {};
   const $ = (id) => document.getElementById(id);
-  const state = { supabase: null, user: null, profile: null, date: new Date(), kind: 'booked', duration: 60, slots: [], requests: [] };
+  const state = { supabase: null, user: null, profile: null, date: new Date(), kind: 'booked', duration: 60, slots: [], requests: [], history: [] };
   const el = (tag, cls, text) => { const n=document.createElement(tag); if(cls)n.className=cls; if(text!==undefined)n.textContent=text; return n; };
   const dateISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const niceDate = s => new Date(`${s}T12:00:00`).toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
@@ -21,7 +21,7 @@
     $('selected-date')?.addEventListener('change',e=>{if(e.target.value){state.date=new Date(`${e.target.value}T12:00:00`);refresh();}});
     $('add-booking')?.addEventListener('click',()=>openModal('booked')); $('add-free')?.addEventListener('click',()=>openModal('available'));
     $('close-modal')?.addEventListener('click',closeModal); $('booking-modal')?.addEventListener('click',e=>{if(e.target.id==='booking-modal')closeModal();});
-    $('slot-form')?.addEventListener('submit',saveSlot); $('requests-refresh')?.addEventListener('click',loadRequests);
+    $('slot-form')?.addEventListener('submit',saveSlot); $('requests-refresh')?.addEventListener('click',loadRequests); $('history-refresh')?.addEventListener('click',loadHistory);
     document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>setKind(b.dataset.kind)));
     document.querySelectorAll('[data-minutes]').forEach(b=>b.addEventListener('click',()=>{state.duration=Number(b.dataset.minutes);document.querySelectorAll('[data-minutes]').forEach(x=>x.classList.toggle('active',x===b));updateEndHint();}));
     $('slot-start')?.addEventListener('input',updateEndHint);
@@ -43,11 +43,11 @@
     if(profileError)throw profileError;
     if(!profile||!profile.is_active||!['owner','admin','staff'].includes(profile.role)){await state.supabase.auth.signOut();showLogin('Esta cuenta no tiene acceso activo a la agenda.');return;}
     state.user=user;state.profile=profile; $('welcome-title').textContent=`Hola, ${profile.display_name||'equipo'}`; $('welcome-subtitle').textContent=`Sesión activa · ${profile.role==='owner'?'Propietario':profile.role==='admin'?'Administrador':'Personal'}`;
-    showDashboard();await refresh();loadRequests();if(state.refreshTimer)clearInterval(state.refreshTimer);state.refreshTimer=setInterval(()=>{loadRequests();loadSlots();},25000);
+    showDashboard();await refresh();await loadHistory();if(state.refreshTimer)clearInterval(state.refreshTimer);state.refreshTimer=setInterval(()=>{loadRequests();loadSlots();loadHistory();},25000);
   }
   async function logout(){if(state.refreshTimer)clearInterval(state.refreshTimer);await state.supabase.auth.signOut();state.user=null;state.profile=null;showLogin('Sesión cerrada.');}
   function shiftDay(n){state.date.setDate(state.date.getDate()+n);refresh();}
-  async function refresh(){ $('selected-date').value=dateISO(state.date);$('welcome-title').textContent=niceDate(dateISO(state.date));await Promise.all([loadSlots(),loadRequests()]); }
+  async function refresh(){ $('selected-date').value=dateISO(state.date);$('welcome-title').textContent=niceDate(dateISO(state.date));await Promise.all([loadSlots(),loadRequests(),loadHistory()]); }
   async function loadSlots(){
     if(!state.user)return;const d=dateISO(state.date);$('slots-date-label').textContent=niceDate(d);$('agenda-title').textContent='Agenda del día';
     const {data,error}=await state.supabase.from('availability_slots').select('*').eq('slot_date',d).order('starts_at');
@@ -78,11 +78,29 @@
     if(!state.user)return;const {data,error}=await state.supabase.from('booking_requests').select('*').eq('status','pending').order('created_at',{ascending:true});
     if(error){notify('No se pudieron cargar las solicitudes: '+error.message);return;}state.requests=data||[];$('stat-requests').textContent=state.requests.length;renderRequests();
   }
+  async function loadHistory(){
+    if(!state.user)return;
+    const root=$('history-list');
+    const {data,error}=await state.supabase.from('booking_requests').select('id,slot_date,starts_at,ends_at,client_name,client_phone,service_name,status,created_at,processed_at').in('status',['approved','rejected']).order('processed_at',{ascending:false}).limit(50);
+    if(error){root.textContent='No se pudo cargar el historial: '+error.message;return;}
+    state.history=data||[];renderHistory();
+  }
+  function renderHistory(){
+    const root=$('history-list');root.replaceChildren();
+    if(!state.history.length){root.append(el('div','request-empty','Todavía no hay solicitudes confirmadas o rechazadas.'));return;}
+    state.history.forEach(r=>{
+      const card=el('article','request-card');
+      const details=el('div','request-card__main');
+      details.append(el('strong','request-card__name',r.client_name||'Cliente'),el('p','request-card__meta',`${niceDate(r.slot_date)} · ${time(r.starts_at)}–${time(r.ends_at)} · ${r.service_name||'Servicio'}`),el('p','request-card__meta',r.client_phone||'Sin teléfono'));
+      const status=el('span','status '+(r.status==='approved'?'status--available':'status--blocked'),r.status==='approved'?'Confirmada':'Rechazada');
+      card.append(details,status);root.append(card);
+    });
+  }
   function renderRequests(){
     const root=$('request-list');root.replaceChildren();if(!state.requests.length){root.append(el('div','empty','No hay solicitudes pendientes. Cuando un cliente solicite una cita, aparecerá aquí.'));return;}
     state.requests.forEach(r=>{const card=el('article','request-card');const details=el('div','request-card__details');details.append(el('strong','',r.client_name),el('p','',`${niceDate(r.slot_date)} · ${time(r.starts_at)}–${time(r.ends_at)}`),el('p','',`${r.service_name} · ${r.client_phone}`));if(r.notes)details.append(el('p','',`Nota: ${r.notes}`));const actions=el('div','request-card__actions');const ok=el('button','btn','Confirmar cita');ok.type='button';ok.addEventListener('click',()=>processRequest(r.id,'approved'));const no=el('button','btn btn--light','Rechazar');no.type='button';no.addEventListener('click',()=>processRequest(r.id,'rejected'));actions.append(ok,no);card.append(details,actions);root.append(card);});
   }
-  async function processRequest(id,decision){const {error}=await state.supabase.rpc('handle_booking_request',{p_request_id:id,p_action:decision==='approved'?'approve':'reject'});if(error){notify('No se pudo procesar la solicitud: '+error.message);return;}notify(decision==='approved'?'Cita confirmada.':'Solicitud rechazada.');await loadRequests();await loadSlots();}
+  async function processRequest(id,decision){const {error}=await state.supabase.rpc('handle_booking_request',{p_request_id:id,p_action:decision==='approved'?'approve':'reject'});if(error){notify('No se pudo procesar la solicitud: '+error.message);return;}notify(decision==='approved'?'Cita confirmada.':'Solicitud rechazada.');await loadRequests();await loadSlots();await loadHistory();}
   async function changeSlot(id,patch){const {error}=await state.supabase.from('availability_slots').update(patch).eq('id',id);if(error){notify('No se pudo actualizar: '+error.message);loadSlots();return;}notify('Agenda actualizada.');loadSlots();}
   async function deleteSlot(id){if(!confirm('¿Eliminar este registro de la agenda?'))return;const {error}=await state.supabase.from('availability_slots').delete().eq('id',id);if(error){notify('No se pudo eliminar: '+error.message);return;}notify('Registro eliminado.');loadSlots();}
   function setKind(kind){state.kind=kind;document.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('active',b.dataset.kind===kind));const booked=kind==='booked';$('client-field').classList.toggle('is-hidden',!booked);$('phone-field').classList.toggle('is-hidden',!booked);$('service-field').classList.toggle('is-hidden',!booked);$('notes-field').classList.toggle('is-hidden',!booked);$('modal-title').textContent=booked?'Añadir una cita.':kind==='available'?'Publicar un hueco.':'Bloquear un horario.';updateEndHint();}
