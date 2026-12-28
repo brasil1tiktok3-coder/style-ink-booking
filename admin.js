@@ -24,7 +24,7 @@
     $('slot-form')?.addEventListener('submit',saveSlot); $('requests-refresh')?.addEventListener('click',loadRequests); $('history-refresh')?.addEventListener('click',loadHistory);
     document.querySelectorAll('[data-kind]').forEach(b=>b.addEventListener('click',()=>setKind(b.dataset.kind)));
     document.querySelectorAll('[data-minutes]').forEach(b=>b.addEventListener('click',()=>{state.duration=Number(b.dataset.minutes);document.querySelectorAll('[data-minutes]').forEach(x=>x.classList.toggle('active',x===b));updateEndHint();}));
-    $('slot-start')?.addEventListener('input',updateEndHint);
+    $('slot-start')?.addEventListener('input',updateEndHint); $('request-search')?.addEventListener('input',renderRequests); $('history-search')?.addEventListener('input',renderHistory);
     $('selected-date').value=dateISO(state.date);
     state.supabase.auth.getSession().then(({data,error})=>{if(error)throw error;if(data.session)verifySession();}).catch(e=>showLogin('No se pudo recuperar la sesión: '+e.message));
   }
@@ -101,8 +101,10 @@
   }
   function renderHistory(){
     const root=$('history-list');root.replaceChildren();
-    if(!state.history.length){root.append(el('div','request-empty','Todavía no hay solicitudes confirmadas o rechazadas.'));return;}
-    state.history.forEach(r=>{
+    const query=($('history-search')?.value||'').trim().toLocaleLowerCase('es');
+    const rows=state.history.filter(r=>[r.client_name,r.client_phone,r.service_name].some(v=>String(v||'').toLocaleLowerCase('es').includes(query)));
+    if(!rows.length){root.append(el('div','request-empty',state.history.length?'No hay resultados para esa búsqueda.':'Todavía no hay solicitudes confirmadas o rechazadas.'));return;}
+    rows.forEach(r=>{
       const card=el('article','request-card');
       const details=el('div','request-card__main');
       details.append(el('strong','request-card__name',r.client_name||'Cliente'),el('p','request-card__meta',`${niceDate(r.slot_date)} · ${time(r.starts_at)}–${time(r.ends_at)} · ${r.service_name||'Servicio'}`),el('p','request-card__meta',r.client_phone||'Sin teléfono'));
@@ -111,8 +113,11 @@
     });
   }
   function renderRequests(){
-    const root=$('request-list');root.replaceChildren();if(!state.requests.length){root.append(el('div','empty','No hay solicitudes pendientes. Cuando un cliente solicite una cita, aparecerá aquí.'));return;}
-    state.requests.forEach(r=>{const card=el('article','request-card');const details=el('div','request-card__details');details.append(el('strong','',r.client_name),el('p','',`${niceDate(r.slot_date)} · ${time(r.starts_at)}–${time(r.ends_at)}`),el('p','',`${r.service_name} · ${r.client_phone}`));if(r.notes)details.append(el('p','',`Nota: ${r.notes}`));const actions=el('div','request-card__actions');const ok=el('button','btn','Confirmar cita');ok.type='button';ok.addEventListener('click',()=>processRequest(r.id,'approved'));const no=el('button','btn btn--light','Rechazar');no.type='button';no.addEventListener('click',()=>processRequest(r.id,'rejected'));actions.append(ok,no);card.append(details,actions);root.append(card);});
+    const root=$('request-list');root.replaceChildren();
+    const query=($('request-search')?.value||'').trim().toLocaleLowerCase('es');
+    const rows=state.requests.filter(r=>[r.client_name,r.client_phone,r.service_name].some(v=>String(v||'').toLocaleLowerCase('es').includes(query)));
+    if(!rows.length){root.append(el('div','empty',state.requests.length?'No hay resultados para esa búsqueda.':'No hay solicitudes pendientes. Cuando un cliente solicite una cita, aparecerá aquí.'));return;}
+    rows.forEach(r=>{const card=el('article','request-card');const details=el('div','request-card__details');details.append(el('strong','',r.client_name),el('p','',`${niceDate(r.slot_date)} · ${time(r.starts_at)}–${time(r.ends_at)}`),el('p','',`${r.service_name} · ${r.client_phone}`));if(r.notes)details.append(el('p','',`Nota: ${r.notes}`));const actions=el('div','request-card__actions');const ok=el('button','btn','Confirmar cita');ok.type='button';ok.addEventListener('click',()=>processRequest(r.id,'approved'));const no=el('button','btn btn--light','Rechazar');no.type='button';no.addEventListener('click',()=>processRequest(r.id,'rejected'));actions.append(ok,no);card.append(details,actions);root.append(card);});
   }
   async function processRequest(id,decision){const {error}=await state.supabase.rpc('handle_booking_request',{p_request_id:id,p_action:decision==='approved'?'approve':'reject'});if(error){notify('No se pudo procesar la solicitud: '+error.message);return;}notify(decision==='approved'?'Cita confirmada.':'Solicitud rechazada.');await loadRequests();await loadSlots();await loadHistory();}
   async function changeSlot(id,patch){const {error}=await state.supabase.from('availability_slots').update(patch).eq('id',id);if(error){notify('No se pudo actualizar: '+error.message);loadSlots();return;}notify('Agenda actualizada.');loadSlots();}
